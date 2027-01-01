@@ -4,100 +4,166 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>VILLAIN PANEL</title>
+<title>VILLAIN PANEL V2</title>
 <style>
 *{box-sizing:border-box}
-body{margin:0;background:#090b12;color:#eee;font-family:Arial,sans-serif}
-.sidebar{position:fixed;inset:0 auto 0 0;width:220px;background:#10131d;border-right:1px solid #252a39;padding:25px 17px}
-.logo{font-size:23px;font-weight:900;color:#a78bfa;margin-bottom:40px}
-.nav{padding:13px;margin:7px 0;border-radius:9px;color:#a5a8b5;font-size:14px}
-.nav.active{background:#28203f;color:#c4b5fd}
+body{margin:0;background:#090a12;color:#eee;font-family:Arial,sans-serif}
+button,input{font:inherit}
+button{cursor:pointer;border:0;border-radius:8px;padding:11px 16px;color:white;background:#292c3c}
+.login{min-height:100vh;display:grid;place-items:center;padding:20px}
+.loginbox{width:100%;max-width:380px;background:#131521;border:1px solid #292d40;border-radius:16px;padding:30px}
+.logo{font-size:27px;font-weight:900;color:#a78bfa;text-align:center;margin-bottom:10px}
+.desc{text-align:center;color:#9295a7;font-size:13px;margin-bottom:25px}
+label{display:block;font-size:12px;color:#aaa;margin:15px 0 7px}
+input{width:100%;padding:13px;background:#090b13;border:1px solid #303347;border-radius:8px;color:white;outline:none}
+input:focus{border-color:#a78bfa}
+.primary{background:#7650c9;width:100%;margin-top:20px}
+.error{color:#fb7185;font-size:12px;margin-top:12px}
+#app{display:none}
+.sidebar{position:fixed;inset:0 auto 0 0;width:220px;background:#11131e;border-right:1px solid #282b3b;padding:25px 15px}
+.nav{padding:14px;margin:7px 0;border-radius:9px;color:#aaa;cursor:pointer;font-size:14px}
+.nav.active,.nav:hover{background:#28203e;color:#c4b5fd}
 main{margin-left:220px;padding:28px}
-.top{display:flex;justify-content:space-between;align-items:center}
+header{display:flex;justify-content:space-between;align-items:center}
 h1{font-size:24px;margin:0}
-.sub{color:#888;font-size:13px;margin-top:8px}
-.tag{background:#201d30;color:#c4b5fd;padding:9px 13px;border-radius:8px;font-size:12px}
-.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:15px;margin-top:30px}
-.card{background:#121621;border:1px solid #252b3b;padding:20px;border-radius:13px}
-.card small{color:#999}
-.value{font-size:25px;font-weight:bold;margin-top:13px}
+.muted{color:#9295a7;font-size:13px;margin-top:7px}
+.tag{color:#c4b5fd;background:#27203c;padding:9px 13px;border-radius:8px;font-size:12px}
+.cards{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-top:28px}
+.card{background:#141723;border:1px solid #292d40;padding:19px;border-radius:12px}
+.card small{color:#9699a8}
+.value{font-size:24px;font-weight:bold;margin-top:12px}
 .green{color:#4ade80}
-.grid{display:grid;grid-template-columns:1.5fr 1fr;gap:15px;margin-top:18px}
-h3{font-size:15px;margin:0 0 20px}
-.actions{display:flex;flex-wrap:wrap;gap:9px}
-button{border:0;border-radius:8px;padding:11px 15px;color:white;background:#343b4d;font-weight:bold}
+.content{margin-top:17px;display:grid;grid-template-columns:1fr 1fr;gap:15px}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:18px}
 .start{background:#16834b}.stop{background:#b83242}.restart{background:#6742bb}
-.console{background:#080b10;padding:15px;border-radius:9px;color:#8fe5a9;font:12px monospace;min-height:150px;overflow-wrap:anywhere}
-input{width:100%;background:#080b10;border:1px solid #303747;padding:12px;color:white;border-radius:8px;margin-bottom:10px}
-@media(max-width:700px){
-.sidebar{width:65px;padding:20px 8px}
-.logo{font-size:12px;writing-mode:vertical-rl;margin:10px auto 35px}
-.nav{text-align:center;font-size:0;padding:15px 5px}
+.console{background:#080a10;padding:14px;border-radius:8px;color:#8fe5a9;font:12px monospace;min-height:130px;overflow-wrap:anywhere;line-height:1.8}
+.page{display:none}.page.active{display:block}
+.item{padding:14px 0;border-bottom:1px solid #292d40;font-size:13px;color:#ccc}
+.logout{background:#922f43;margin-top:20px;width:100%}
+@media(max-width:650px){
+.sidebar{width:65px;padding:20px 6px}
+.logo{font-size:12px;writing-mode:vertical-rl;margin:10px auto 30px}
+.nav{font-size:0;text-align:center;padding:15px 5px}
 .nav:first-letter{font-size:17px}
 main{margin-left:65px;padding:18px 12px}
 .cards{grid-template-columns:1fr}
-.grid{grid-template-columns:1fr}
+.content{grid-template-columns:1fr}
 }
 </style>
 </head>
 <body>
+
+<section class="login" id="login">
+<div class="loginbox">
+<div class="logo">VILLAIN PANEL</div>
+<div class="desc">Owner Authentication · Version 2</div>
+<label>Username</label>
+<input id="username" placeholder="Enter username">
+<label>Password</label>
+<input id="password" type="password" placeholder="Enter password">
+<button class="primary" onclick="login()">LOGIN OWNER</button>
+<div class="error" id="error"></div>
+</div>
+</section>
+
+<div id="app">
 <aside class="sidebar">
 <div class="logo">VILLAIN</div>
-<div class="nav active">◈ Dashboard</div>
-<div class="nav">▣ Servers</div>
-<div class="nav">▤ Files</div>
-<div class="nav">⌘ Console</div>
-<div class="nav">⚙ Settings</div>
+<div class="nav active" onclick="showPage('dashboard',this)">◈ Dashboard</div>
+<div class="nav" onclick="showPage('servers',this)">▣ Servers</div>
+<div class="nav" onclick="showPage('files',this)">▤ Files</div>
+<div class="nav" onclick="showPage('console',this)">⌘ Console</div>
+<div class="nav" onclick="showPage('settings',this)">⚙ Settings</div>
+<button class="logout" onclick="logout()">LOGOUT</button>
 </aside>
-<main>
-<div class="top">
-<div>
-<h1>Dashboard</h1>
-<div class="sub">Welcome to VILLAIN PANEL</div>
-</div>
-<div class="tag">OWNER</div>
-</div>
 
+<main>
+<header>
+<div><h1 id="heading">Dashboard</h1><div class="muted">VILLAIN Server Management</div></div>
+<div class="tag">OWNER</div>
+</header>
+
+<section id="dashboard" class="page active">
 <div class="cards">
 <div class="card"><small>SERVER STATUS</small><div class="value green" id="status">Offline</div></div>
 <div class="card"><small>RAM USAGE</small><div class="value">0 MB</div></div>
 <div class="card"><small>CPU USAGE</small><div class="value">0%</div></div>
 </div>
+<div class="content">
+<div class="card"><h3>Server Controls</h3><div class="actions">
+<button class="start" onclick="server('Start')">START</button>
+<button class="stop" onclick="server('Stop')">STOP</button>
+<button class="restart" onclick="server('Restart')">RESTART</button>
+</div></div>
+<div class="card"><h3>Server Information</h3>
+<div class="item">Server: WhatsApp Bot</div>
+<div class="item">Runtime: Node.js</div>
+<div class="item">Mode: Demo</div></div>
+</div>
+</section>
 
-<div class="grid">
-<div class="card">
-<h3>Server Controls</h3>
-<div class="actions">
-<button class="start" onclick="setStatus('Online')">START</button>
-<button class="stop" onclick="setStatus('Offline')">STOP</button>
-<button class="restart" onclick="restart()">RESTART</button>
+<section id="servers" class="page">
+<div class="card"><h3>My Servers</h3>
+<div class="item">WhatsApp Bot <span class="green">● Demo</span></div>
+<div class="muted">Server management prototype.</div>
 </div>
+</section>
+
+<section id="files" class="page">
+<div class="card"><h3>File Manager</h3>
+<div class="item">📁 public</div>
+<div class="item">📄 index.html</div>
+<div class="item">📄 package.json</div>
+<div class="muted">File listing demo. Belum terhubung ke filesystem server.</div>
 </div>
-<div class="card">
-<h3>Server Information</h3>
-<div class="sub">Server: WhatsApp Bot</div>
-<div class="sub">Node.js Runtime</div>
-<div class="sub">Region: Free Hosting</div>
+</section>
+
+<section id="console" class="page">
+<div class="card"><h3>Server Console</h3>
+<div class="console" id="logs">[SYSTEM] VILLAIN PANEL initialized<br>[SERVER] Waiting for backend connection...</div>
 </div>
-<div class="card" style="grid-column:1/-1">
-<h3>Console</h3>
-<div class="console" id="logs">[VILLAIN] Panel initialized<br>[SERVER] Waiting for server connection...</div>
+</section>
+
+<section id="settings" class="page">
+<div class="card"><h3>Settings</h3>
+<div class="item">Panel: VILLAIN PANEL</div>
+<div class="item">Version: 2.0</div>
+<div class="item">Authentication: Local demo only</div>
 </div>
-</div>
+</section>
 </main>
+</div>
+
 <script>
-function log(msg){
-let box=document.getElementById('logs');
-box.innerHTML+='&lt;br&gt;[VILLAIN] '+msg;
+function login(){
+const u=document.getElementById('username').value.trim();
+const p=document.getElementById('password').value;
+if(u==='owner' && p==='villain123'){
+document.getElementById('login').style.display='none';
+document.getElementById('app').style.display='block';
+}else{
+document.getElementById('error').textContent='Username atau password salah.';
 }
-function setStatus(s){
-document.getElementById('status').textContent=s;
-document.getElementById('status').style.color=s==='Online'?'#4ade80':'#aaa';
-log('Demo status changed: '+s);
 }
-function restart(){
-setStatus('Offline');
-log('Demo restart requested');
+function logout(){
+document.getElementById('app').style.display='none';
+document.getElementById('login').style.display='grid';
+document.getElementById('password').value='';
+}
+function showPage(id,el){
+document.querySelectorAll('.page').forEach(x=>x.classList.remove('active'));
+document.getElementById(id).classList.add('active');
+document.querySelectorAll('.nav').forEach(x=>x.classList.remove('active'));
+el.classList.add('active');
+document.getElementById('heading').textContent=id[0].toUpperCase()+id.slice(1);
+}
+function server(action){
+const status=document.getElementById('status');
+if(action==='Start')status.textContent='Online (Demo)';
+if(action==='Stop')status.textContent='Offline';
+if(action==='Restart')status.textContent='Restarting (Demo)';
+const log=document.getElementById('logs');
+log.innerHTML+='&lt;br&gt;[DEMO] '+action+' requested';
 }
 </script>
 </body>

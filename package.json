@@ -1,7 +1,6 @@
-
 {
   "name": "villain-panel",
-  "version": "3.0.0",
+  "version": "4.0.0",
   "private": true,
   "description": "VILLAIN WhatsApp Personal Panel",
   "main": "server.js",
@@ -9,7 +8,7 @@
     "start": "node server.js"
   },
   "dependencies": {
-    "@whiskeysockets/baileys": "^6.7.18",
+    "@whiskeysockets/baileys": "^7.3.1",
     "express": "^4.21.2",
     "cors": "^2.8.5",
     "qrcode": "^1.5.4",

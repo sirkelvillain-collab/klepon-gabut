@@ -9,9 +9,10 @@ const {
 const QRCode = require("qrcode");
 const P = require("pino");
 const fs = require("fs");
+const path = require("path");
 
 const app = express();
-const PORT = process.env.PORT || 3000;
+const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;
 const API_KEY = process.env.PANEL_API_KEY;
 const ORIGIN = process.env.PANEL_ORIGIN;
 
@@ -27,7 +28,7 @@ app.use(cors({
 
 app.use(express.json({ limit: "10kb" }));
 
-// Protect every API endpoint
+// API protection
 app.use("/api", (req, res, next) => {
   if (req.headers["x-panel-key"] !== API_KEY) {
     return res.status(401).json({ error: "Unauthorized" });
@@ -36,79 +37,68 @@ app.use("/api", (req, res, next) => {
 });
 
 let sock = null;
-let status = "offline";
-let qrImage = null;
-let pairingCode = null;
+let qrData = null;
+let status = "disconnected";
+let connecting = false;
 let lastError = null;
-let starting = false;
 
-const sessionPath = "./session";
+const sessionPath = path.join(__dirname, "session");
 
 async function startWhatsApp() {
-  if (sock || starting) return;
-  starting = true;
+  if (connecting || status === "connected") return;
+
+  connecting = true;
+  status = "connecting";
+  lastError = null;
 
   try {
-    fs.mkdirSync(sessionPath, { recursive: true });
-
     const { state, saveCreds } =
       await useMultiFileAuthState(sessionPath);
 
     sock = makeWASocket({
       auth: state,
       logger: P({ level: "silent" }),
-      printQRInTerminal: false
+      printQRInTerminal: false,
+      browser: ["VILLAIN PANEL", "Chrome", "1.0.0"]
     });
 
     sock.ev.on("creds.update", saveCreds);
 
-    sock.ev.on("connection.update", async update => {
+    sock.ev.on("connection.update", async (update) => {
       const { connection, qr, lastDisconnect } = update;
 
       if (qr) {
-        qrImage = await QRCode.toDataURL(qr);
-        pairingCode = null;
-        status = "waiting_for_qr";
-      }
-
-      if (connection === "connecting") {
-        status = "connecting";
+        qrData = await QRCode.toDataURL(qr);
+        status = "waiting_qr";
       }
 
       if (connection === "open") {
-        status = "online";
-        qrImage = null;
-        pairingCode = null;
+        status = "connected";
+        qrData = null;
+        connecting = false;
         lastError = null;
-        console.log("[WhatsApp] Connected");
       }
 
       if (connection === "close") {
-        const code =
-          lastDisconnect?.error?.output?.statusCode;
-
-        status = "offline";
-        qrImage = null;
-        pairingCode = null;
+        connecting = false;
         sock = null;
 
+        const code = lastDisconnect?.error?.output?.statusCode;
+
         if (code === DisconnectReason.loggedOut) {
-          lastError = "WhatsApp logged out. Reconnect required.";
-          console.log("[WhatsApp] Logged out");
+          status = "disconnected";
+          qrData = null;
         } else {
-          lastError = "Connection closed. Start again.";
-          console.log("[WhatsApp] Connection closed:", code);
+          status = "disconnected";
         }
       }
     });
 
-    starting = false;
+    return true;
   } catch (error) {
-    starting = false;
-    sock = null;
-    status = "offline";
+    connecting = false;
+    status = "error";
     lastError = error.message;
-    console.error("[WhatsApp]", error.message);
     throw error;
   }
 }
@@ -117,96 +107,107 @@ async function startWhatsApp() {
 app.get("/api/status", (req, res) => {
   res.json({
     status,
-    connected: status === "online",
-    pairingCode,
-    qrReady: Boolean(qrImage),
-    error: lastError
+    connecting,
+    lastError
   });
 });
 
-// Request QR login
+// Connect with QR
 app.post("/api/connect/qr", async (req, res) => {
   try {
-    if (status === "online") {
-      return res.json({ message: "Already connected" });
+    if (status === "connected") {
+      return res.json({ success: true, status });
     }
 
-    await startWhatsApp();
+    if (!sock && !connecting) {
+      await startWhatsApp();
+    }
 
     res.json({
-      message: "WhatsApp connection started",
-      status
+      success: true,
+      status,
+      message: "Tunggu QR dibuat, periksa GET /api/qr"
     });
   } catch (error) {
-    res.status(500).json({ error: "Could not start connection" });
+    res.status(500).json({ error: "Gagal memulai koneksi" });
   }
 });
 
-// Retrieve QR image
+// Get QR
 app.get("/api/qr", (req, res) => {
-  if (!qrImage) {
-    return res.status(404).json({ error: "QR not ready" });
+  if (!qrData) {
+    return res.status(404).json({
+      error: "QR belum tersedia",
+      status
+    });
   }
 
-  res.json({ qr: qrImage });
+  res.json({ qr: qrData });
 });
 
-// Request pairing code
+// Pairing code
 app.post("/api/connect/pair", async (req, res) => {
+  const phone = String(req.body.phone || "").replace(/\D/g, "");
+
+  if (!phone || phone.length < 8 || phone.length > 15) {
+    return res.status(400).json({
+      error: "Nomor telepon tidak valid"
+    });
+  }
+
   try {
-    const phone = String(req.body.phone || "").replace(/\D/g, "");
-
-    if (!/^[1-9][0-9]{7,14}$/.test(phone)) {
-      return res.status(400).json({
-        error: "Enter a valid international phone number without +"
-      });
+    if (!sock && !connecting) {
+      await startWhatsApp();
     }
 
-    if (sock || starting) {
+    if (!sock || status === "connected") {
       return res.status(409).json({
-        error: "Stop the current connection first"
+        error: "Socket belum siap atau sudah terhubung"
       });
     }
-
-    await startWhatsApp();
 
     const code = await sock.requestPairingCode(phone);
-    pairingCode = code;
-    status = "waiting_for_pairing";
 
-    res.json({ pairingCode: code });
+    res.json({
+      success: true,
+      code
+    });
   } catch (error) {
-    lastError = "Pairing request failed";
-    res.status(500).json({ error: lastError });
+    res.status(500).json({
+      error: "Gagal membuat pairing code"
+    });
   }
 });
 
-// Stop and logout
+// Logout
 app.post("/api/logout", async (req, res) => {
   try {
     if (sock) {
-      await sock.logout();
+      sock.end(undefined);
       sock = null;
     }
 
-    status = "offline";
-    qrImage = null;
-    pairingCode = null;
+    connecting = false;
+    status = "disconnected";
+    qrData = null;
 
-    if (fs.existsSync(sessionPath)) {
-      fs.rmSync(sessionPath, { recursive: true, force: true });
-    }
+    fs.rmSync(sessionPath, {
+      recursive: true,
+      force: true
+    });
 
-    res.json({ message: "WhatsApp logged out" });
+    res.json({ success: true });
   } catch (error) {
-    res.status(500).json({ error: "Logout failed" });
+    res.status(500).json({
+      error: "Logout gagal"
+    });
   }
 });
 
 app.get("/", (req, res) => {
-  res.send("VILLAIN PANEL WhatsApp Engine is running.");
+  res.send("VILLAIN PANEL API is running.");
 });
 
 app.listen(PORT, "0.0.0.0", () => {
-  console.log("VILLAIN Engine running on port " + PORT);
+  console.log("VILLAIN PANEL berjalan di port " + PORT);
 });

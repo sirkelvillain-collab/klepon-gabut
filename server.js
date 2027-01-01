@@ -1,17 +1,16 @@
-
-const express = require("express");
-const cors = require("cors");
-const makeWASocket = require("@whiskeysockets/baileys").default;
-const {
+import express from "express";
+import cors from "cors";
+import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason
-} = require("@whiskeysockets/baileys");
-const QRCode = require("qrcode");
-const P = require("pino");
-const fs = require("fs");
-const path = require("path");
+} from "@whiskeysockets/baileys";
+import QRCode from "qrcode";
+import pino from "pino";
+import fs from "node:fs";
+import path from "node:path";
 
 const app = express();
+
 const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;
 const API_KEY = process.env.PANEL_API_KEY;
 const ORIGIN = process.env.PANEL_ORIGIN;
@@ -28,7 +27,6 @@ app.use(cors({
 
 app.use(express.json({ limit: "10kb" }));
 
-// API protection
 app.use("/api", (req, res, next) => {
   if (req.headers["x-panel-key"] !== API_KEY) {
     return res.status(401).json({ error: "Unauthorized" });
@@ -36,13 +34,13 @@ app.use("/api", (req, res, next) => {
   next();
 });
 
+const sessionPath = path.join(process.cwd(), "session");
+
 let sock = null;
-let qrData = null;
 let status = "disconnected";
+let qrData = null;
 let connecting = false;
 let lastError = null;
-
-const sessionPath = path.join(__dirname, "session");
 
 async function startWhatsApp() {
   if (connecting || status === "connected") return;
@@ -57,7 +55,7 @@ async function startWhatsApp() {
 
     sock = makeWASocket({
       auth: state,
-      logger: P({ level: "silent" }),
+      logger: pino({ level: "silent" }),
       printQRInTerminal: false,
       browser: ["VILLAIN PANEL", "Chrome", "1.0.0"]
     });
@@ -74,20 +72,23 @@ async function startWhatsApp() {
 
       if (connection === "open") {
         status = "connected";
-        qrData = null;
         connecting = false;
-        lastError = null;
+        qrData = null;
       }
 
       if (connection === "close") {
-        connecting = false;
-        sock = null;
+        const code =
+          lastDisconnect?.error?.output?.statusCode;
 
-        const code = lastDisconnect?.error?.output?.statusCode;
+        sock = null;
+        connecting = false;
+        qrData = null;
 
         if (code === DisconnectReason.loggedOut) {
           status = "disconnected";
-          qrData = null;
+        } else if (code === 515) {
+          status = "reconnecting";
+          setTimeout(() => startWhatsApp(), 1500);
         } else {
           status = "disconnected";
         }
@@ -103,7 +104,10 @@ async function startWhatsApp() {
   }
 }
 
-// Status
+app.get("/", (req, res) => {
+  res.send("VILLAIN PANEL API is running.");
+});
+
 app.get("/api/status", (req, res) => {
   res.json({
     status,
@@ -112,11 +116,10 @@ app.get("/api/status", (req, res) => {
   });
 });
 
-// Connect with QR
 app.post("/api/connect/qr", async (req, res) => {
   try {
     if (status === "connected") {
-      return res.json({ success: true, status });
+      return res.json({ status });
     }
 
     if (!sock && !connecting) {
@@ -126,14 +129,15 @@ app.post("/api/connect/qr", async (req, res) => {
     res.json({
       success: true,
       status,
-      message: "Tunggu QR dibuat, periksa GET /api/qr"
+      message: "QR sedang disiapkan"
     });
-  } catch (error) {
-    res.status(500).json({ error: "Gagal memulai koneksi" });
+  } catch {
+    res.status(500).json({
+      error: "Gagal memulai koneksi"
+    });
   }
 });
 
-// Get QR
 app.get("/api/qr", (req, res) => {
   if (!qrData) {
     return res.status(404).json({
@@ -145,13 +149,12 @@ app.get("/api/qr", (req, res) => {
   res.json({ qr: qrData });
 });
 
-// Pairing code
 app.post("/api/connect/pair", async (req, res) => {
   const phone = String(req.body.phone || "").replace(/\D/g, "");
 
-  if (!phone || phone.length < 8 || phone.length > 15) {
+  if (phone.length < 8 || phone.length > 15) {
     return res.status(400).json({
-      error: "Nomor telepon tidak valid"
+      error: "Nomor tidak valid"
     });
   }
 
@@ -172,19 +175,19 @@ app.post("/api/connect/pair", async (req, res) => {
       success: true,
       code
     });
-  } catch (error) {
+  } catch {
     res.status(500).json({
       error: "Gagal membuat pairing code"
     });
   }
 });
 
-// Logout
 app.post("/api/logout", async (req, res) => {
   try {
     if (sock) {
-      sock.end(undefined);
+      const oldSock = sock;
       sock = null;
+      await oldSock.logout();
     }
 
     connecting = false;
@@ -197,15 +200,11 @@ app.post("/api/logout", async (req, res) => {
     });
 
     res.json({ success: true });
-  } catch (error) {
+  } catch {
     res.status(500).json({
       error: "Logout gagal"
     });
   }
-});
-
-app.get("/", (req, res) => {
-  res.send("VILLAIN PANEL API is running.");
 });
 
 app.listen(PORT, "0.0.0.0", () => {

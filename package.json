@@ -1,7 +1,8 @@
 {
   "name": "villain-panel",
-  "version": "4.0.0",
+  "version": "3.0.0",
   "private": true,
+  "description": "VILLAIN WhatsApp Personal Panel",
   "type": "module",
   "main": "server.js",
   "scripts": {
@@ -12,7 +13,7 @@
     "express": "^4.21.2",
     "cors": "^2.8.5",
     "qrcode": "^1.5.4",
-    "pino": "^9.6.0"
+    "pino": "^9.6.0",
     "express-session": "^1.18.1"
   }
 }

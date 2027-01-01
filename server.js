@@ -1,5 +1,6 @@
 import express from "express";
 import cors from "cors";
+import session from "express-session";
 import makeWASocket, {
   useMultiFileAuthState,
   DisconnectReason
@@ -10,29 +11,76 @@ import fs from "node:fs";
 import path from "node:path";
 
 const app = express();
-
 const PORT = Number(process.env.SERVER_PORT || process.env.PORT || 3000);
-const API_KEY = process.env.PANEL_API_KEY;
+
+const PASSWORD = process.env.PANEL_PASSWORD;
+const SECRET = process.env.SESSION_SECRET;
 const ORIGIN = process.env.PANEL_ORIGIN;
 
-if (!API_KEY) {
-  throw new Error("PANEL_API_KEY belum diset!");
+if (!PASSWORD || !SECRET) {
+  throw new Error("PANEL_PASSWORD atau SESSION_SECRET belum diset!");
 }
 
+app.set("trust proxy", 1);
 app.use(cors({
-  origin: ORIGIN || false,
+  origin: ORIGIN,
+  credentials: true,
   methods: ["GET", "POST"],
-  allowedHeaders: ["Content-Type", "x-panel-key"]
+  allowedHeaders: ["Content-Type"]
 }));
-
 app.use(express.json({ limit: "10kb" }));
 
-app.use("/api", (req, res, next) => {
-  if (req.headers["x-panel-key"] !== API_KEY) {
+app.use(session({
+  name: "villain.sid",
+  secret: SECRET,
+  resave: false,
+  saveUninitialized: false,
+  cookie: {
+    httpOnly: true,
+    secure: true,
+    sameSite: "none",
+    maxAge: 24 * 60 * 60 * 1000
+  }
+}));
+
+function auth(req, res, next) {
+  if (!req.session.owner) {
     return res.status(401).json({ error: "Unauthorized" });
   }
   next();
+}
+
+app.post("/api/login", (req, res) => {
+  const password = String(req.body.password || "");
+
+  if (password !== PASSWORD) {
+    return res.status(401).json({ error: "Password salah" });
+  }
+
+  req.session.regenerate(err => {
+    if (err) return res.status(500).json({ error: "Login gagal" });
+
+    req.session.owner = true;
+    res.json({ success: true });
+  });
 });
+
+app.post("/api/owner/logout", (req, res) => {
+  req.session.destroy(() => {
+    res.clearCookie("villain.sid", {
+      httpOnly: true,
+      secure: true,
+      sameSite: "none"
+    });
+    res.json({ success: true });
+  });
+});
+
+app.get("/api/owner/check", auth, (req, res) => {
+  res.json({ authenticated: true });
+});
+
+app.use("/api", auth);
 
 const sessionPath = path.join(process.cwd(), "session");
 
@@ -62,7 +110,7 @@ async function startWhatsApp() {
 
     sock.ev.on("creds.update", saveCreds);
 
-    sock.ev.on("connection.update", async (update) => {
+    sock.ev.on("connection.update", async update => {
       const { connection, qr, lastDisconnect } = update;
 
       if (qr) {
@@ -77,8 +125,7 @@ async function startWhatsApp() {
       }
 
       if (connection === "close") {
-        const code =
-          lastDisconnect?.error?.output?.statusCode;
+        const code = lastDisconnect?.error?.output?.statusCode;
 
         sock = null;
         connecting = false;
@@ -86,20 +133,16 @@ async function startWhatsApp() {
 
         if (code === DisconnectReason.loggedOut) {
           status = "disconnected";
-        } else if (code === 515) {
-          status = "reconnecting";
-          setTimeout(() => startWhatsApp(), 1500);
         } else {
           status = "disconnected";
         }
       }
     });
-
-    return true;
   } catch (error) {
     connecting = false;
     status = "error";
     lastError = error.message;
+    sock = null;
     throw error;
   }
 }
@@ -109,22 +152,12 @@ app.get("/", (req, res) => {
 });
 
 app.get("/api/status", (req, res) => {
-  res.json({
-    status,
-    connecting,
-    lastError
-  });
+  res.json({ status, connecting, lastError });
 });
 
 app.post("/api/connect/qr", async (req, res) => {
   try {
-    if (status === "connected") {
-      return res.json({ status });
-    }
-
-    if (!sock && !connecting) {
-      await startWhatsApp();
-    }
+    if (!sock && !connecting) await startWhatsApp();
 
     res.json({
       success: true,
@@ -132,54 +165,15 @@ app.post("/api/connect/qr", async (req, res) => {
       message: "QR sedang disiapkan"
     });
   } catch {
-    res.status(500).json({
-      error: "Gagal memulai koneksi"
-    });
+    res.status(500).json({ error: "Gagal memulai koneksi" });
   }
 });
 
 app.get("/api/qr", (req, res) => {
   if (!qrData) {
-    return res.status(404).json({
-      error: "QR belum tersedia",
-      status
-    });
+    return res.status(404).json({ error: "QR belum tersedia", status });
   }
-
   res.json({ qr: qrData });
-});
-
-app.post("/api/connect/pair", async (req, res) => {
-  const phone = String(req.body.phone || "").replace(/\D/g, "");
-
-  if (phone.length < 8 || phone.length > 15) {
-    return res.status(400).json({
-      error: "Nomor tidak valid"
-    });
-  }
-
-  try {
-    if (!sock && !connecting) {
-      await startWhatsApp();
-    }
-
-    if (!sock || status === "connected") {
-      return res.status(409).json({
-        error: "Socket belum siap atau sudah terhubung"
-      });
-    }
-
-    const code = await sock.requestPairingCode(phone);
-
-    res.json({
-      success: true,
-      code
-    });
-  } catch {
-    res.status(500).json({
-      error: "Gagal membuat pairing code"
-    });
-  }
 });
 
 app.post("/api/logout", async (req, res) => {
@@ -194,16 +188,10 @@ app.post("/api/logout", async (req, res) => {
     status = "disconnected";
     qrData = null;
 
-    fs.rmSync(sessionPath, {
-      recursive: true,
-      force: true
-    });
-
+    fs.rmSync(sessionPath, { recursive: true, force: true });
     res.json({ success: true });
   } catch {
-    res.status(500).json({
-      error: "Logout gagal"
-    });
+    res.status(500).json({ error: "Logout gagal" });
   }
 });
 

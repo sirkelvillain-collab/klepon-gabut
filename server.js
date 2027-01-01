@@ -11,7 +11,7 @@ import path from "node:path";
 
 const app = express();
 
-const PORT = process.env.PORT || process.env.SERVER_PORT || 3000;
+const PORT = Number(process.env.SERVER_PORT || process.env.PORT || 3000);
 const API_KEY = process.env.PANEL_API_KEY;
 const ORIGIN = process.env.PANEL_ORIGIN;
 
